@@ -17,12 +17,13 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { NetworkInterfaceItem } from '../../types/dashboard';
-import type { WifiNetworkItem } from '../../types/network';
+import type { ApConfig, WifiNetworkItem } from '../../types/network';
 import { fetchWifiNetworks } from '../../utils/api';
 import { formatBytes } from '../../utils/formatters';
 
 interface InterfaceCardProps {
     iface: NetworkInterfaceItem;
+    apConfig?: ApConfig | null;
     onToggleStatus: (ifaceName: string, action: 'up' | 'down') => Promise<void>;
     onConnectWifi?: (ifaceName: string, ssid: string, psk?: string | null, profile?: string | null) => Promise<void>;
     onEnableHotspot?: (ifaceName: string, ssid: string, psk?: string | null) => Promise<void>;
@@ -42,6 +43,7 @@ function SignalStrengthBars({ strength }: { strength: number }) {
 
 export default function InterfaceCard({
     iface,
+    apConfig = null,
     onToggleStatus,
     onConnectWifi,
     onEnableHotspot,
@@ -66,8 +68,9 @@ export default function InterfaceCard({
 
     // Hotspot Drawer State
     const [showHotspotDrawer, setShowHotspotDrawer] = useState(false);
-    const [hotspotSsid, setHotspotSsid] = useState('NMS');
-    const [hotspotPsk, setHotspotPsk] = useState('password123');
+    const [hotspotSsid, setHotspotSsid] = useState(apConfig?.ssid || 'NMS');
+    const [hotspotPsk, setHotspotPsk] = useState(apConfig ? (apConfig.psk ?? '') : 'password123');
+    const [showHotspotPassword, setShowHotspotPassword] = useState(false);
     const [isEnablingHotspot, setIsEnablingHotspot] = useState(false);
 
     const handleScanWifi = async () => {
@@ -93,6 +96,14 @@ export default function InterfaceCard({
             handleScanWifi();
         }
     }, [isWifi, iface.name]);
+
+    // Sync hotspot form defaults with GET /net/ap config when drawer is closed
+    useEffect(() => {
+        if (!showHotspotDrawer) {
+            setHotspotSsid(apConfig?.ssid || 'NMS');
+            setHotspotPsk(apConfig ? (apConfig.psk ?? '') : 'password123');
+        }
+    }, [apConfig?.ssid, apConfig?.psk, apConfig?.iface, showHotspotDrawer]);
 
     const handleToggle = async () => {
         setActionLoading(true);
@@ -437,19 +448,31 @@ export default function InterfaceCard({
                                             type="text"
                                             value={hotspotSsid}
                                             onChange={e => setHotspotSsid(e.target.value)}
-                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs"
+                                            placeholder="NMS"
+                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                                         />
                                     </div>
                                     <div>
                                         <label className="block text-[10px] uppercase font-semibold text-gray-500 dark:text-zinc-400 mb-1">
                                             {t('network_page.hotspot_psk', 'Hotspot Password')}
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={hotspotPsk}
-                                            onChange={e => setHotspotPsk(e.target.value)}
-                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs"
-                                        />
+                                        <div className="relative">
+                                            <input
+                                                type={showHotspotPassword ? 'text' : 'password'}
+                                                value={hotspotPsk}
+                                                onChange={e => setHotspotPsk(e.target.value)}
+                                                placeholder={t('network_page.password_placeholder', 'Enter password if required')}
+                                                className="w-full px-2.5 py-1.5 pr-8 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowHotspotPassword(!showHotspotPassword)}
+                                                className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-200 cursor-pointer"
+                                                title={showHotspotPassword ? 'Hide password' : 'Show password'}
+                                            >
+                                                {showHotspotPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 

@@ -16,7 +16,7 @@ import type {
     CreatePoolPayload,
     SmartInfo
 } from '../types/dashboard';
-import type { DdnsProviderConfig, WifiNetworkItem, WifiConnectPayload, HotspotPayload } from '../types/network';
+import type { ApConfig, DdnsProviderConfig, WifiNetworkItem, WifiConnectPayload, HotspotPayload } from '../types/network';
 
 interface PropertyResponse<T> {
     property: string;
@@ -730,9 +730,37 @@ export async function connectWifi(iface: string, payload: WifiConnectPayload): P
     });
 }
 
+export async function fetchApConfig(): Promise<ApConfig | null> {
+    const isDemo = typeof window !== 'undefined' && window.location.search.includes('demo=true');
+    if (isDemo) {
+        return {
+            ssid: 'NMS',
+            psk: 'password123',
+            iface: 'wlan0'
+        };
+    }
+    try {
+        const res = await apiRequest<ApConfig | null>('/net/ap');
+        if (res && typeof res === 'object' && typeof res.ssid === 'string') {
+            return {
+                ssid: res.ssid,
+                psk: res.psk ?? null,
+                iface: res.iface ?? null
+            };
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
 export async function enableHotspot(payload: HotspotPayload): Promise<void> {
     await apiRequest('/net/ap', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+            ssid: payload.ssid,
+            psk: payload.psk ?? null,
+            iface: payload.iface ?? null
+        })
     });
 }

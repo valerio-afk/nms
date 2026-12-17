@@ -196,7 +196,6 @@ impl EventActions
             EventActions::RunScript => vec![EventParameterTypes::RunScript],
             EventActions::ChangeOwner => vec![EventParameterTypes::FileOwnership],
             EventActions::ChangePermissions => vec![EventParameterTypes::FilePermission],
-            _ => vec![]
         }
     }
 

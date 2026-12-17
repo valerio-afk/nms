@@ -8,7 +8,7 @@ use chrono::TimeDelta;
 use config::{CfgDynDNS, CfgPool, CfgToken, Config, CfgUser, GITHUB_REPO};
 use crate::cmdl::coreutils::{Cat, Chown, FileSystemPermissions, Mkdir, OSUser, MV, CreateKey};
 use crate::cmdl::error_filters::stderr_contains;
-use crate::cmdl::net::{NMCLIDevice, WireGuard, WireGuardAction};
+use crate::cmdl::net::{NMCLIConnection, NMCLIDevice, WireGuard, WireGuardAction};
 use crate::cmdl::others::RSync;
 use crate::cmdl::passwd::{GPasswd, GPasswdAction, GetEntPasswd, GroupMod, GroupModAction, Groups};
 use crate::cmdl::passwd::{UserDel, UserMod, UserModAction};
@@ -58,9 +58,10 @@ use utils::{get_quota_for_all, str_to_i64, sudo_group, ts_to_str, get_notificati
 use utils::{parse_mbox, InboxMail, flush_mailbox, init_mbox_basepath};
 use utils::{try_create_unix_user, get_user_uid, get_user_gid, restore_user_home_dir};
 use uuid::Uuid;
-use crate::backend::config::CfgNMSRelease;
+use crate::backend::config::{CfgAP, CfgNMSRelease};
 use crate::backend::net::{flush_ddclient_cfg, VPN_PRIVATE_KEY, VPN_PUBLIC_KEY, NetworkInterface, IfaceType};
 use crate::backend::utils::{detect_distro_family, DistroFamily};
+use crate::cmdl::CommandError::TransactionError;
 use crate::cmdl::dkms::{DKMSActions, DKMS, DepMod, DepModActions, ModProbe, ModInfoActions, ModInfo};
 use crate::cmdl::firewall::{Firewall, FirewallAction, FirewallPort};
 use crate::cmdl::package_mngt::{PackageManagerActions, DNF, AptGet, PackageMngtUpgradeParameters};
@@ -1570,17 +1571,6 @@ impl Backend
           NMCLIDevice(IfaceStatusAction::Down.to_string().as_str(),Some(&vec![iface.as_str()]),CmdConfig::default())
         ];
 
-        // get_network_ifaces()
-        //     .await
-        //     .iter()
-        //     .filter(|network| network.name != iface && network.enabled)
-        //     .for_each(|network| {
-        //         cmds.extend(vec![
-        //             NMCLIConnection(IfaceStatusAction::Down.to_string().as_str(),Some(&vec![network.name.as_str()]),CmdConfig::default()),
-        //             NMCLIConnection(IfaceStatusAction::Up.to_string().as_str(),Some(&vec![network.name.as_str()]),CmdConfig::default()),
-        //         ])
-        //     });
-
         Transaction::new(cmds)
             .execute()
             .await
@@ -2080,6 +2070,127 @@ impl Backend
 
         Ok(())
 
+    }
+
+    pub async fn get_access_point_config(&self) -> Option<CfgAP>
+    {
+        let mut cfg = self.config.lock().await;
+
+        if let Some(ap) = cfg.networking.ap.as_ref()
+        {
+            Some(ap.clone())
+        }
+        else { None }
+    }
+
+    pub async fn set_access_point_config(&self, ap: Option<CfgAP>) -> Result<(), HTTPMessage>
+    {
+        let mut cfg = self.config.lock().await;
+        cfg.networking.ap = ap;
+
+        drop(cfg);
+
+        self.flush_config().await
+    }
+
+    pub async fn start_hotspot(&self) -> Result<(), HTTPMessage>
+    {
+        let cfg = self.config.lock().await;
+        let ap_cfg = cfg.networking.ap.clone();
+        drop(cfg);
+
+        if let Some(ap) = ap_cfg
+        {
+            let iface_name = if let Some(ifname) = &ap.iface { ifname.clone() }
+            else
+            {
+                let mut wifi_ifaces:Vec<NetworkInterface> = get_network_ifaces()
+                    .await
+                    .into_iter()
+                    .filter_map(|ni| if ni.iface_type == IfaceType::WIFI { Some(ni)} else { None } )
+                    .collect();
+
+                if let Some(wifi_ifaces) = wifi_ifaces.pop()
+                {
+                    wifi_ifaces.name.clone()
+                }
+                else
+                {
+                    return Err(ErrorMessages::E_NET_WIFI_DEV.wrap_with_status_code(None));
+                }
+            };
+
+            println!("\t\tIface: {}",iface_name);
+
+            let cmd_show = NMCLIConnection("show",Some(&["Hotspot"]),CmdConfig::default())
+                .run()
+                .await
+                .map_err(|e| propagate_error(ErrorMessages::E_NET_WIFI_DEV,e))?
+                .ok_or_else(|| ErrorMessages::E_NET_WIFI_DEV.wrap_with_status_code(None))?;
+
+            let mut commands: Vec<CommandLine> = Vec::new();
+
+            if cmd_show.exit_code != 0 // this case happens when a hotspot has never been configured.
+            {
+                let mut cli_args = vec![
+                    "hotspot",
+                    "ifname", iface_name.as_str(),
+                    "ssid", ap.ssid.as_str(),
+                ];
+
+                if let Some(psk) = &ap.psk
+                {
+                    cli_args.extend(vec!["password", psk.as_str()]);
+                }
+
+                commands.push(
+                    NMCLIDevice("wifi",Some(cli_args.as_slice()),CmdConfig::default())
+                );
+            }
+            else
+            {
+                commands.extend(vec![
+                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless.ssid",ap.ssid.as_str()]), CmdConfig::default()),
+                    NMCLIConnection("modify",Some(&["Hotspot","connection.interface-name",iface_name.as_str()]), CmdConfig::default()),
+                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.key-mgmt",if ap.psk.is_some() {"wpa-psk"} else { "none" } ]), CmdConfig::default()),
+                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.psk",if let Some(psk) = &ap.psk { psk.as_str() } else { "" } ]), CmdConfig::default()),
+                ])
+            }
+
+            commands.extend(vec![
+                NMCLIConnection("modify",Some(&["Hotspot","ipv4.addresses","10.0.0.1/24"]), CmdConfig::default()),
+                NMCLIConnection("modify",Some(&["Hotspot","ipv4.method","shared"]), CmdConfig::default()),
+            ]);
+
+            if self.is_vpn_active().await? { self.vpn_down().await?; }
+
+            let trans = Transaction::new(commands);
+            trans
+                .execute()
+                .await
+                .map_err(|e| ErrorMessages::E_NET_AP.wrap_with_status_code(Some(vec![Value::String(iface_name.to_string()),Value::String(e.to_string())])))?;
+
+            let _hotspot_down = NMCLIConnection("down",Some(&["Hotspot"]),CmdConfig::default())
+                .run()
+                .await; //it doesn't matter if it fails
+
+            let hotspot_up = NMCLIConnection("up",Some(&["Hotspot"]),CmdConfig::default())
+                .run()
+                .await
+                .map_err(|e| ErrorMessages::E_NET_AP.wrap_with_status_code(Some(vec![Value::String(iface_name.to_string()),Value::String(e.to_string())])))?
+                .ok_or_else(|| ErrorMessages::E_NET_AP.wrap_with_status_code(None))?;
+
+            if hotspot_up.exit_code != 0
+            {
+                return Err(ErrorMessages::E_NET_AP.wrap_with_status_code(Some(vec![Value::String(iface_name.to_string()),Value::String(hotspot_up.stderr)])));
+            }
+
+            Ok(())
+        }
+        else
+        {
+            Err(ErrorMessages::E_NET_WIFI_DEV.wrap_with_status_code(None))
+        }
     }
 
 }

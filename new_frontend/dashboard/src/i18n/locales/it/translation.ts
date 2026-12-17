@@ -342,7 +342,7 @@ export const it = {
     rx_bytes: "Ricevuti",
     tx_bytes: "Inviati",
     no_interfaces: "Nessuna scheda di rete rilevata su questo sistema.",
-    vpn_settings: "Parametri Server VPN",
+    vpn_settings: "Configurazione VPN",
     vpn_address: "IP VPN Interno",
     vpn_netmask: "Maschera Sottorete VPN",
     vpn_endpoint: "Endpoint Pubblico (IP o Hostname)",

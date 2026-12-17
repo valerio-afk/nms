@@ -342,7 +342,7 @@ export const en = {
     rx_bytes: "Received",
     tx_bytes: "Sent",
     no_interfaces: "No network adapters were detected on this machine.",
-    vpn_settings: "VPN Server Parameters",
+    vpn_settings: "VPN Configuration",
     vpn_address: "VPN Internal IP",
     vpn_netmask: "VPN Subnet Mask",
     vpn_endpoint: "Public Endpoint (IP or Hostname)",

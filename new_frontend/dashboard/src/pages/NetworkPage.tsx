@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { NetworkInterfaceItem } from '../types/dashboard';
-import type { VpnPeerItem, DdnsProviderItem } from '../types/network';
+import type { ApConfig, VpnPeerItem, DdnsProviderItem } from '../types/network';
 import {
     fetchNetworks,
     setIfaceStatus,
@@ -26,6 +26,7 @@ import {
     editDdnsProvider,
     deleteDdnsProvider,
     connectWifi,
+    fetchApConfig,
     enableHotspot
 } from '../utils/api';
 import { useToast } from '../context/ToastContext';
@@ -50,6 +51,7 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
     const [vpnPeers, setVpnPeers] = useState<VpnPeerItem[]>([]);
     const [ddnsProviders, setDdnsProviders] = useState<DdnsProviderItem[]>([]);
     const [ddnsProtocols, setDdnsProtocols] = useState<string[]>([]);
+    const [apConfig, setApConfig] = useState<ApConfig | null>(null);
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -147,6 +149,7 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                     }
                 ]);
                 setDdnsProtocols(['duckdns', 'noip', 'dynu', 'freedns', 'dnsexit', 'dynv6', 'cloudns']);
+                setApConfig({ ssid: 'NMS', psk: 'password123', iface: 'wlan0' });
                 return;
             }
 
@@ -156,14 +159,16 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                 pubkeyRes,
                 peersRes,
                 ddnsRes,
-                protoRes
+                protoRes,
+                apRes
             ] = await Promise.allSettled([
                 fetchNetworks(),
                 fetchVpnEndpoint(),
                 fetchVpnPublicKey(),
                 fetchVpnPeers(),
                 fetchDdnsProviders(),
-                fetchDdnsProtocols()
+                fetchDdnsProtocols(),
+                fetchApConfig()
             ]);
 
             if (ifacesRes.status === 'fulfilled') {
@@ -194,6 +199,7 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                 setDdnsProviders(providersList);
             }
             if (protoRes.status === 'fulfilled') setDdnsProtocols(protoRes.value);
+            if (apRes.status === 'fulfilled') setApConfig(apRes.value);
 
         } catch (err: any) {
             console.error('Failed to load network data', err);
@@ -577,6 +583,11 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                                         <InterfaceCard
                                             key={iface.name}
                                             iface={iface}
+                                            apConfig={
+                                                iface.type === 'wifi' && apConfig && (!apConfig.iface || apConfig.iface === iface.name)
+                                                    ? apConfig
+                                                    : null
+                                            }
                                             onToggleStatus={handleToggleIface}
                                             onConnectWifi={handleConnectWifi}
                                             onEnableHotspot={handleEnableHotspot}

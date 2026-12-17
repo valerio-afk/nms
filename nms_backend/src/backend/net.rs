@@ -147,6 +147,16 @@ pub struct NetworkInterface
     pub ap:Option<bool>    
 }
 
+#[derive(Debug,Serialize,Deserialize)]
+pub struct WifiNetwork
+{
+    pub connected: bool,
+    pub bssid: String,
+    pub ssid: Option<String>,
+    pub strength: i32,
+    pub security: Option<String>
+}
+
 
 pub async fn get_network_ifaces() -> Vec<NetworkInterface>
 {
@@ -442,4 +452,80 @@ pub async fn flush_ddclient_cfg(providers:Vec<CfgDynDNS>, delay:u64, unit:&Strin
         .map_err(|e| anyhow!("Unable to write restart {}: {}", unit,e.to_string()))?;
 
     Ok(())
+}
+
+pub async fn get_wifi_networks(iface:&str) -> Result<Vec<WifiNetwork>,Error>
+{
+    fn split_network(network: &str) -> Vec<&str> {
+        let mut fields = Vec::new();
+        let mut start = 0;
+
+        for (i, c) in network.char_indices() {
+            if c == ':' {
+                let escaped = i > 0 && network.as_bytes()[i - 1] == b'\\';
+
+                if !escaped {
+                    fields.push(&network[start..i]);
+                    start = i + 1;
+                }
+            }
+        }
+
+        fields.push(&network[start..]);
+        fields
+    }
+
+    let cmd = NMCLIDevice(
+        "wifi",
+        Some(&vec!["list","ifname",iface]),
+        CmdConfig::default()
+    )
+    .run()
+    .await
+    .map_err(|e| anyhow!("Unable to list networks: {}", e))?
+    .ok_or_else(|| anyhow!("Unable to list networks"))?;
+
+
+    let mut networks:Vec<WifiNetwork> = vec![];
+
+    for l in cmd.stdout.lines()
+    {
+        let ntw = split_network(l);
+
+        if ntw.len()==9
+        {
+            let [
+            in_use,
+            bssid,
+            ssid,
+            _,
+            _,
+            _,
+            _,
+            bars,
+            security,
+            ] = ntw.as_slice()
+            else{ unreachable!(); };
+
+            let actual_ssid = {
+                let x = ssid.trim();
+                if x.len() > 0 {Some(x.to_string())} else { None }
+            };
+
+            let actual_security = {
+                let x = security.trim();
+                if security.len() > 0 {Some(x.to_string())} else { None }
+            };
+
+            networks.push(WifiNetwork{
+                connected: in_use.trim().len()>0,
+                bssid: bssid.to_string(),
+                ssid: actual_ssid,
+                strength: 4 - bars.chars().filter(|c| *c=='*').collect::<Vec<char>>().len() as i32,
+                security: actual_security,
+            });
+        }
+    }
+
+    Ok(networks)
 }

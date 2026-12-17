@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
-use crate::backend::net::{IPv4, NetworkInterface, read_wireguard_config_file, IfaceType};
+use crate::backend::net::{IPv4, NetworkInterface, read_wireguard_config_file, IfaceType, WifiNetwork, get_wifi_networks};
 use crate::backend::{propagate_error, Backend, FastAPIComp, IfaceStatusAction, HTTPMessage};
 use crate::backend::permissions::{UserPermissions, check_permission};
 use crate::backend::jwt::TokenPurposes;
@@ -13,8 +13,9 @@ use ipnet::Ipv4Net;
 use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::Value;
-use crate::backend::config::CfgDynDNS;
+use crate::backend::config::{CfgAP, CfgDynDNS};
 use crate::backend::msg::{StatusMessage, SuccessMessages};
+use crate::backend::msg::MessageTypes::Error;
 use crate::backend::net::get_network_ifaces;
 use super::msg::ErrorMessages;
 
@@ -381,6 +382,59 @@ async fn change_iface_status (
     Ok(Json(()))
 }
 
+async fn wifi_list_networks(
+    Path(iface): Path<String>,
+    AuthBearer(token): AuthBearer,
+    State(backend): State<Arc<Backend>>
+) -> FastAPIComp<Vec<WifiNetwork>>
+{
+    let jwt = backend.verify_token(&token, TokenPurposes::Login).await?;
+    let user = backend.get_user(&jwt.claims.username.unwrap()).await?;
+
+    check_permission(&user, UserPermissions::NetworkIfaceManage).await?;
+
+
+    Ok(Json(get_wifi_networks(iface.as_str()).await.map_err(|e|
+        ErrorMessages::E_NET_WIFI_LIST.wrap_with_status_code(
+            Some(vec![Value::String(iface),Value::String(e.to_string())])
+        )
+    )?))
+}
+
+async fn get_ap_cfg(
+    AuthBearer(token): AuthBearer,
+    State(backend): State<Arc<Backend>>
+) -> FastAPIComp<Option<CfgAP>>
+{
+    let jwt = backend.verify_token(&token, TokenPurposes::Login).await?;
+    let user = backend.get_user(&jwt.claims.username.unwrap()).await?;
+
+    check_permission(&user, UserPermissions::NetworkIfaceManage).await?;
+
+
+    Ok(Json(backend.get_access_point_config().await))
+}
+
+async fn start_ap(
+    AuthBearer(token): AuthBearer,
+    State(backend): State<Arc<Backend>>,
+    Json(profile): Json<CfgAP>,
+) -> Result<HTTPMessage,HTTPMessage>
+{
+    let jwt = backend.verify_token(&token, TokenPurposes::Login).await?;
+    let user = backend.get_user(&jwt.claims.username.unwrap()).await?;
+
+    check_permission(&user, UserPermissions::NetworkIfaceManage).await?;
+    backend.set_access_point_config(Some(profile.clone())).await?;
+    backend.start_hotspot().await?;
+
+    Ok(SuccessMessages::S_NET_AP.wrap_with_status_code(Some(vec![
+        Value::String(profile.iface.unwrap_or_else(|| "".to_string())),
+        Value::String(profile.ssid)
+    ])))
+}
+
+
 
 pub fn get_route() -> Router<Arc<Backend>>
 {
@@ -392,7 +446,6 @@ pub fn get_route() -> Router<Arc<Backend>>
         .route("/ddns", patch(edit_ddns_provider))
         .route("/ddns/{provider}", delete(delete_ddns_provider))
         .route("/ddns/protocols", get(get_ddns_protocols))
-        // .route("/ddns/{provider}/stop", post(stop_ddns_provider))
         .route("/vpn", get(net_get_vpn_config))
         .route("/vpn", patch(vpn_config))
         .route("/vpn/gen-keys", post(vpn_genkeys))
@@ -401,8 +454,11 @@ pub fn get_route() -> Router<Arc<Backend>>
         .route("/vpn/peers", delete(vpn_delete_peer))
         .route("/vpn/pubkey", get(get_vpn_pubkey))
         .route("/vpn/endpoint", get(get_vpn_endpoint))
+        .route("/{iface}/list", get(wifi_list_networks))
         .route("/{iface}/{action}", post(change_iface_status))
         .route("/ifaces", get(net_ifaces))
+        .route("/ap", get(get_ap_cfg))
+        .route("/ap", post(start_ap))
     )
 
 

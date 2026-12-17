@@ -75,12 +75,12 @@ pub struct CfgVPN
     pub endpoint: Option<Ipv4Addr>
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone,Debug, Deserialize, Serialize)]
 pub struct CfgAP
 {
-    ssid:String,
-    psk:String,
-    iface:String
+    pub ssid:String,
+    pub psk:Option<String>,
+    pub iface:Option<String>
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -89,7 +89,7 @@ pub struct CfgNetworking
     #[serde(default="init_vpn")]
     pub vpn:CfgVPN,
     
-    #[serde(default)]
+    #[serde(default="init_ap")]
     pub ap:Option<CfgAP>
 }
 
@@ -261,7 +261,7 @@ impl Default for Config
             ddns: None, 
             networking: CfgNetworking { 
                 vpn: init_vpn(), 
-                ap: None,
+                ap: init_ap(),
             },
             updates: CfgUpdates { 
                 apt: CfgAPTUpdates { last_check: None, packages: None },
@@ -475,4 +475,14 @@ fn init_vpn() -> CfgVPN
         peers: None,
         endpoint: None
     }
+}
+
+fn init_ap() -> Option<CfgAP>
+{
+    Some(CfgAP
+    {
+        ssid: "NMS".to_string(),
+        iface: None,
+        psk: Some("password".to_string()),
+    })
 }

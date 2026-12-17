@@ -44,11 +44,13 @@ export interface WifiConnectPayload {
     profile?: string | null;
 }
 
-export interface HotspotPayload {
-    iface: string;
+export interface ApConfig {
     ssid: string;
     psk?: string | null;
+    iface?: string | null;
 }
+
+export type HotspotPayload = ApConfig;
 
 export interface NetworkPageData {
     interfaces: NetworkInterfaceItem[];
@@ -58,4 +60,5 @@ export interface NetworkPageData {
     vpnPeers: VpnPeerItem[];
     ddnsProviders: DdnsProviderItem[];
     ddnsProtocols: string[];
+    apConfig: ApConfig | null;
 }

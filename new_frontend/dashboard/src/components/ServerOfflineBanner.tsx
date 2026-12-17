@@ -46,7 +46,7 @@ export default function ServerOfflineBanner({ status }: ServerOfflineBannerProps
                 <span className="truncate">
                     {isReconnecting
                         ? t('server.reconnecting', 'Attempting to reconnect to the server…')
-                        : t('server.offline',      'Server is not reachable — data may be outdated')}
+                        : t('server.offline', 'Server is not reachable')}
                 </span>
             </div>
 
