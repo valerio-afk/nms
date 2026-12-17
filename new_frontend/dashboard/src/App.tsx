@@ -10,6 +10,8 @@ import { useServerStatus } from './hooks/useServerStatus';
 import DashboardPage from './pages/DashboardPage';
 import DiskManagementPage from './pages/DiskManagementPage';
 import NetworkPage from './pages/NetworkPage';
+import UsersPage from './pages/UsersPage';
+import AccountPage from './pages/AccountPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import { rebootSystem, shutdownSystem } from './utils/api';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +24,7 @@ const PATH_TO_TAB: Record<string, string> = {
     '/disks': 'disks',
     '/network': 'network',
     '/users': 'users',
+    '/account': 'account',
     '/access': 'access',
     '/advanced': 'advanced',
 };
@@ -30,6 +33,7 @@ const TAB_TO_PATH: Record<string, string> = {
     disks: '/disks',
     network: '/network',
     users: '/users',
+    account: '/account',
     access: '/access',
     advanced: '/advanced',
 };
@@ -125,6 +129,18 @@ export default function App() {
             isMounted = false;
         };
     }, [isLoggedIn]);
+
+    const refreshCurrentUser = async () => {
+        if (isDemoMode) return;
+        try {
+            const user = await getCurrentUser();
+            if (user) {
+                setCurrentUser(user);
+            }
+        } catch (err) {
+            console.error('Failed to refresh current user', err);
+        }
+    };
 
     const handleLoginSuccess = async (username: string) => {
         setIsLoggedIn(true);
@@ -301,14 +317,24 @@ export default function App() {
                     <NetworkPage
                         onNavigate={(tab) => setActiveTab(tab)}
                     />
+                ) : activeTab === 'users' ? (
+                    <UsersPage
+                        currentUser={currentUser}
+                        onUserUpdated={refreshCurrentUser}
+                        onNavigate={(tab) => setActiveTab(tab)}
+                    />
+                ) : activeTab === 'account' ? (
+                    <AccountPage
+                        currentUser={currentUser}
+                        onUserUpdated={refreshCurrentUser}
+                        onNavigate={(tab) => setActiveTab(tab)}
+                    />
                 ) : (
                     <PlaceholderPage
                         title={
-                            activeTab === 'users'
-                                ? t('nav.users', 'Users')
-                                : activeTab === 'access'
-                                    ? t('nav.access', 'Remote Access')
-                                    : t('nav.advanced', 'Advanced')
+                            activeTab === 'access'
+                                ? t('nav.access', 'Remote Access')
+                                : t('nav.advanced', 'Advanced')
                         }
                         onBack={() => setActiveTab('dashboard')}
                     />

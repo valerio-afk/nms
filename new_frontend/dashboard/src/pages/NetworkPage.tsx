@@ -3,7 +3,6 @@ import {
     Network,
     RotateCw,
     ArrowLeft,
-    CheckCircle2,
     Shield,
     Globe
 } from 'lucide-react';
@@ -237,8 +236,8 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
 
     const handleConnectWifi = async (ifaceName: string, ssid: string, psk?: string | null, profile?: string | null) => {
         try {
-            toastSuccess(t('network_page.feedback.wifi_connected', { ssid }));
             await connectWifi(ifaceName, { ssid, psk, profile });
+            toastSuccess(t('network_page.feedback.wifi_connected', { ssid }));
             await loadData(true);
         } catch (err: any) {
             toastError(err?.message || t('network_page.feedback.wifi_error', 'Failed to connect to Wi-Fi.'));
@@ -425,50 +424,27 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                 <div className="flex items-center gap-3">
                     {/* Section filter pills */}
                     <div className="hidden md:flex items-center p-1 rounded-xl bg-gray-100 dark:bg-zinc-800/80 text-xs font-medium">
-                        <button
-                            type="button"
-                            onClick={() => setActiveSection('all')}
-                            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                                activeSection === 'all'
-                                    ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-white shadow-xs font-semibold'
-                                    : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900'
-                            }`}
-                        >
-                            {t('common.all', 'All')}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveSection('interfaces')}
-                            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                                activeSection === 'interfaces'
-                                    ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-white shadow-xs font-semibold'
-                                    : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900'
-                            }`}
-                        >
-                            {t('network_page.interfaces_title', 'Adapters')}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveSection('vpn')}
-                            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                                activeSection === 'vpn'
-                                    ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-white shadow-xs font-semibold'
-                                    : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900'
-                            }`}
-                        >
-                            WireGuard
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveSection('ddns')}
-                            className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                                activeSection === 'ddns'
-                                    ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-white shadow-xs font-semibold'
-                                    : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900'
-                            }`}
-                        >
-                            DDNS
-                        </button>
+                        {(
+                            [
+                                { id: 'all', label: t('common.all', 'All') },
+                                { id: 'interfaces', label: t('network_page.interfaces_title', 'Adapters') },
+                                { id: 'vpn', label: 'WireGuard' },
+                                { id: 'ddns', label: 'DDNS' }
+                            ] as const
+                        ).map(tab => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveSection(tab.id)}
+                                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                                    activeSection === tab.id
+                                        ? 'bg-white dark:bg-zinc-700 text-gray-900 dark:text-white shadow-xs font-semibold'
+                                        : 'text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-zinc-700/40'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
                     </div>
 
                     <button
@@ -518,23 +494,30 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                                     <Network className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                                            {t('network_page.interfaces_title', 'Network Adapters')}
-                                        </h3>
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>{activeCount} {t('widgets.network.active_interfaces', 'Active')}</span>
-                                        </span>
-                                    </div>
+                                    <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                                        {t('network_page.overview_title', 'Network Overview')}
+                                    </h3>
                                     <p className="text-xs text-gray-500 dark:text-zinc-400 mt-0.5">
-                                        {interfaces.length} {t('widgets.network.total_interfaces', 'total interfaces detected')}
+                                        {t('network_page.page_subtitle', 'Configure network adapters, WireGuard VPN and Dynamic DNS')}
                                     </p>
                                 </div>
                             </div>
 
                             {/* Quick status pills */}
                             <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border font-medium ${
+                                    activeCount > 0
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                                        : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                                }`}>
+                                    <Network className="w-3.5 h-3.5" />
+                                    <span>
+                                        {t('network_page.adapters_summary', '{{active}} / {{total}} Active', {
+                                            active: activeCount,
+                                            total: interfaces.length
+                                        })}
+                                    </span>
+                                </span>
                                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border font-medium ${
                                     vpnIface?.enabled
                                         ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border-purple-200 dark:border-purple-800/50'
@@ -558,18 +541,13 @@ export default function NetworkPage({ onNavigate }: NetworkPageProps) {
                     {/* Section 1: Physical & Wireless Adapters */}
                     {(activeSection === 'all' || activeSection === 'interfaces') && (
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                                        {t('network_page.interfaces_title', 'Network Adapters')}
-                                    </h3>
-                                    <p className="text-xs text-gray-500 dark:text-zinc-400">
-                                        {t('network_page.interfaces_subtitle', 'Physical and wireless network connections')}
-                                    </p>
-                                </div>
-                                <span className="text-xs font-mono text-gray-400 dark:text-zinc-500">
-                                    {interfaces.length} {t('widgets.network.total_interfaces', 'interfaces')}
-                                </span>
+                            <div>
+                                <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                                    {t('network_page.interfaces_title', 'Network Adapters')}
+                                </h3>
+                                <p className="text-xs text-gray-500 dark:text-zinc-400">
+                                    {t('network_page.interfaces_subtitle', 'Physical and wireless network connections')}
+                                </p>
                             </div>
 
                             {interfaces.length === 0 ? (

@@ -130,13 +130,16 @@ export default function InterfaceCard({
         }
     };
 
+    const trimmedHotspotPsk = hotspotPsk.trim();
+    const isHotspotPskValid = trimmedHotspotPsk.length >= 8;
+
     const handleHotspotSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!hotspotSsid.trim() || !onEnableHotspot) return;
+        if (!hotspotSsid.trim() || !isHotspotPskValid || !onEnableHotspot) return;
 
         setIsEnablingHotspot(true);
         try {
-            await onEnableHotspot(iface.name, hotspotSsid.trim(), hotspotPsk.trim() || null);
+            await onEnableHotspot(iface.name, hotspotSsid.trim(), trimmedHotspotPsk);
             setShowHotspotDrawer(false);
         } finally {
             setIsEnablingHotspot(false);
@@ -461,8 +464,14 @@ export default function InterfaceCard({
                                                 type={showHotspotPassword ? 'text' : 'password'}
                                                 value={hotspotPsk}
                                                 onChange={e => setHotspotPsk(e.target.value)}
-                                                placeholder={t('network_page.password_placeholder', 'Enter password if required')}
-                                                className="w-full px-2.5 py-1.5 pr-8 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                                minLength={8}
+                                                required
+                                                placeholder={t('network_page.hotspot_psk_placeholder', 'At least 8 characters')}
+                                                className={`w-full px-2.5 py-1.5 pr-8 rounded-lg border bg-white dark:bg-zinc-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:outline-none ${
+                                                    hotspotPsk.length > 0 && !isHotspotPskValid
+                                                        ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
+                                                        : 'border-gray-200 dark:border-zinc-700 focus:ring-indigo-500'
+                                                }`}
                                             />
                                             <button
                                                 type="button"
@@ -473,14 +482,23 @@ export default function InterfaceCard({
                                                 {showHotspotPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                             </button>
                                         </div>
+                                        {!isHotspotPskValid && (
+                                            <p className={`mt-1 text-[10px] ${
+                                                hotspotPsk.length > 0
+                                                    ? 'text-red-500 dark:text-red-400 font-medium'
+                                                    : 'text-gray-400 dark:text-zinc-500'
+                                            }`}>
+                                                {t('network_page.hotspot_psk_min_error', 'Password must be at least 8 characters')}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 
                                 <div className="flex justify-end pt-1">
                                     <button
                                         type="submit"
-                                        disabled={isEnablingHotspot || !hotspotSsid.trim()}
-                                        className="px-3 py-1.5 rounded-lg font-semibold text-xs text-white bg-indigo-600 hover:bg-indigo-500 shadow-xs cursor-pointer disabled:opacity-50"
+                                        disabled={isEnablingHotspot || !hotspotSsid.trim() || !isHotspotPskValid}
+                                        className="px-3 py-1.5 rounded-lg font-semibold text-xs text-white bg-indigo-600 hover:bg-indigo-500 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         {isEnablingHotspot ? t('common.saving', 'Enabling...') : t('network_page.enable_hotspot', 'Start Hotspot')}
                                     </button>

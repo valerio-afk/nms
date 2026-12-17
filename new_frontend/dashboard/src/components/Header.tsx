@@ -160,8 +160,18 @@ export default function Header({
                             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                         </button>
 
-                        {/* User Initials & Notification Badge */}
-                        <div className="relative flex items-center">
+                        {/* User Initials & Notification Badge -> Account Page */}
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('account')}
+                            title={t('account_page.title', 'Account')}
+                            aria-label={t('account_page.title', 'Account')}
+                            className={`relative flex items-center rounded-full transition-all cursor-pointer focus:outline-none ${
+                                activeTab === 'account'
+                                    ? 'ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-zinc-900'
+                                    : 'hover:ring-2 hover:ring-indigo-400/70 hover:ring-offset-2 dark:hover:ring-offset-zinc-900'
+                            }`}
+                        >
                             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-indigo-700 text-white font-semibold flex items-center justify-center text-xs shadow-xs">
                                 {userInitials}
                             </div>
@@ -170,7 +180,7 @@ export default function Header({
                                     {currentUser?.notifications}
                                 </span>
                             )}
-                        </div>
+                        </button>
 
                         {/* Power Menu (Logout, Reboot, Shutdown) */}
                         <div className="relative" ref={powerMenuRef}>

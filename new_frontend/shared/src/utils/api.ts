@@ -109,7 +109,14 @@ export async function getResponse(endpoint: string, options: RequestInit = {}): 
 
 export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const response = await getResponse(endpoint, options);
-    return await response.json();
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
+        return undefined as T;
+    }
+    const text = await response.text();
+    if (!text.trim()) {
+        return undefined as T;
+    }
+    return JSON.parse(text) as T;
 }
 
 // --- Auth Endpoints ---

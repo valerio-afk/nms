@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use crate::backend::net::{IPv4, NetworkInterface, read_wireguard_config_file, IfaceType, WifiNetwork, get_wifi_networks};
-use crate::backend::{propagate_error, Backend, FastAPIComp, IfaceStatusAction, HTTPMessage};
+use crate::backend::{propagate_error, Backend, FastAPIComp, IfaceStatusAction, HTTPMessage, WifiNetworkConnect};
 use crate::backend::permissions::{UserPermissions, check_permission};
 use crate::backend::jwt::TokenPurposes;
 use axum::extract::{State, Path, Query};
@@ -393,7 +393,6 @@ async fn wifi_list_networks(
 
     check_permission(&user, UserPermissions::NetworkIfaceManage).await?;
 
-
     Ok(Json(get_wifi_networks(iface.as_str()).await.map_err(|e|
         ErrorMessages::E_NET_WIFI_LIST.wrap_with_status_code(
             Some(vec![Value::String(iface),Value::String(e.to_string())])
@@ -434,6 +433,23 @@ async fn start_ap(
     ])))
 }
 
+async fn wifi_connect(
+    Path(iface): Path<String>,
+    AuthBearer(token): AuthBearer,
+    State(backend): State<Arc<Backend>>,
+    Json(network): Json<WifiNetworkConnect>,
+) -> Result<(),HTTPMessage>
+{
+    let jwt = backend.verify_token(&token, TokenPurposes::Login).await?;
+    let user = backend.get_user(&jwt.claims.username.unwrap()).await?;
+
+    check_permission(&user, UserPermissions::NetworkIfaceManage).await?;
+
+    backend.connect_to_wifi(iface.as_str(), network).await?;
+
+    Ok(())
+}
+
 
 
 pub fn get_route() -> Router<Arc<Backend>>
@@ -455,6 +471,7 @@ pub fn get_route() -> Router<Arc<Backend>>
         .route("/vpn/pubkey", get(get_vpn_pubkey))
         .route("/vpn/endpoint", get(get_vpn_endpoint))
         .route("/{iface}/list", get(wifi_list_networks))
+        .route("/{iface}/connect", post(wifi_connect))
         .route("/{iface}/{action}", post(change_iface_status))
         .route("/ifaces", get(net_ifaces))
         .route("/ap", get(get_ap_cfg))

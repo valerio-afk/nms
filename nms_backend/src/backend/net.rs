@@ -456,7 +456,8 @@ pub async fn flush_ddclient_cfg(providers:Vec<CfgDynDNS>, delay:u64, unit:&Strin
 
 pub async fn get_wifi_networks(iface:&str) -> Result<Vec<WifiNetwork>,Error>
 {
-    fn split_network(network: &str) -> Vec<&str> {
+    fn split_network(network: &str) -> Vec<&str>
+    {
         let mut fields = Vec::new();
         let mut start = 0;
 
@@ -473,6 +474,12 @@ pub async fn get_wifi_networks(iface:&str) -> Result<Vec<WifiNetwork>,Error>
 
         fields.push(&network[start..]);
         fields
+    }
+
+    fn trim_and_check(s:&str) -> Option<String>
+    {
+        let x = s.trim();
+        if s.len() > 0 {Some(x.to_string())} else { None }
     }
 
     let cmd = NMCLIDevice(
@@ -507,19 +514,12 @@ pub async fn get_wifi_networks(iface:&str) -> Result<Vec<WifiNetwork>,Error>
             ] = ntw.as_slice()
             else{ unreachable!(); };
 
-            let actual_ssid = {
-                let x = ssid.trim();
-                if x.len() > 0 {Some(x.to_string())} else { None }
-            };
-
-            let actual_security = {
-                let x = security.trim();
-                if security.len() > 0 {Some(x.to_string())} else { None }
-            };
+            let actual_ssid = trim_and_check(ssid);
+            let actual_security = trim_and_check(security);
 
             networks.push(WifiNetwork{
                 connected: in_use.trim().len()>0,
-                bssid: bssid.to_string(),
+                bssid: bssid.replace("\\:",":"),
                 ssid: actual_ssid,
                 strength: 4 - bars.chars().filter(|c| *c=='*').collect::<Vec<char>>().len() as i32,
                 security: actual_security,

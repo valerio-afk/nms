@@ -469,6 +469,17 @@ pub struct EventSpec
     allowed_actions:Vec<EventActionSpec>,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct WifiNetworkConnect
+{
+    pub ssid:String,
+
+    #[serde(default)]
+    pub psk: Option<String>,
+    #[serde(default)]
+    pub profile: Option<String>
+}
+
 pub struct Backend
 {
     config:Mutex<Config>,
@@ -2074,7 +2085,7 @@ impl Backend
 
     pub async fn get_access_point_config(&self) -> Option<CfgAP>
     {
-        let mut cfg = self.config.lock().await;
+        let cfg = self.config.lock().await;
 
         if let Some(ap) = cfg.networking.ap.as_ref()
         {
@@ -2152,9 +2163,15 @@ impl Backend
                 commands.extend(vec![
                     NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless.ssid",ap.ssid.as_str()]), CmdConfig::default()),
                     NMCLIConnection("modify",Some(&["Hotspot","connection.interface-name",iface_name.as_str()]), CmdConfig::default()),
-                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.key-mgmt",if ap.psk.is_some() {"wpa-psk"} else { "none" } ]), CmdConfig::default()),
-                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.psk",if let Some(psk) = &ap.psk { psk.as_str() } else { "" } ]), CmdConfig::default()),
-                ])
+                    NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.key-mgmt",if ap.psk.is_some() {"wpa-psk"} else { "none" } ]), CmdConfig::default())
+                ]);
+
+                if let Some(psk) = &ap.psk
+                {
+                    commands.push(
+                        NMCLIConnection("modify",Some(&["Hotspot","802-11-wireless-security.psk",  psk.as_str()]), CmdConfig::default())
+                    );
+                }
             }
 
             commands.extend(vec![
@@ -2162,7 +2179,11 @@ impl Backend
                 NMCLIConnection("modify",Some(&["Hotspot","ipv4.method","shared"]), CmdConfig::default()),
             ]);
 
+            println!("\t\tpre vpn deactivation");
+
             if self.is_vpn_active().await? { self.vpn_down().await?; }
+
+            println!("\t\tpre transaction");
 
             let trans = Transaction::new(commands);
             trans
@@ -2170,9 +2191,13 @@ impl Backend
                 .await
                 .map_err(|e| ErrorMessages::E_NET_AP.wrap_with_status_code(Some(vec![Value::String(iface_name.to_string()),Value::String(e.to_string())])))?;
 
+            println!("\t\tpre down");
+
             let _hotspot_down = NMCLIConnection("down",Some(&["Hotspot"]),CmdConfig::default())
                 .run()
                 .await; //it doesn't matter if it fails
+
+            println!("\t\tpre up");
 
             let hotspot_up = NMCLIConnection("up",Some(&["Hotspot"]),CmdConfig::default())
                 .run()
@@ -2185,12 +2210,57 @@ impl Backend
                 return Err(ErrorMessages::E_NET_AP.wrap_with_status_code(Some(vec![Value::String(iface_name.to_string()),Value::String(hotspot_up.stderr)])));
             }
 
+            println!("\t\tall done");
+
             Ok(())
         }
         else
         {
             Err(ErrorMessages::E_NET_WIFI_DEV.wrap_with_status_code(None))
         }
+    }
+
+    pub async fn connect_to_wifi(&self, iface:&str, network:WifiNetworkConnect) -> Result<(), HTTPMessage>
+    {
+        if let Some(profile) = &network.profile
+        {
+            //it's ok to neglect the error here
+            let _ = NMCLIConnection("delete",Some(&[profile]), CmdConfig::default()).run().await;
+        }
+
+        let _ = NMCLIConnection("delete",Some(&[network.ssid.as_str()]), CmdConfig::default()).run().await;
+
+        let mut args:Vec<&str> = vec![
+            "type", "wifi",
+            "con-name",network.ssid.as_str(),
+            "ifname",iface,
+            "ssid", network.ssid.as_str(),
+        ];
+
+        if let Some(psk) = &network.psk
+        {
+            args.extend(vec![
+                "wifi-sec.key-mgmt", "wpa-psk",
+                "wifi-sec.psk", psk.as_str()
+            ]);
+        }
+
+        let cmd = vec![
+            NMCLIConnection("add",Some(&args), CmdConfig::default()),
+            NMCLIConnection("up",Some(&[network.ssid.as_str()]), CmdConfig::default()),
+        ];
+
+        let _ = Transaction::new(cmd)
+            .execute()
+            .await
+            .map_err(|e| ErrorMessages::E_NET_WIFI_LIST
+                .wrap_with_status_code(
+                    Some(vec![
+                        Value::String(network.ssid.to_string()),Value::String(e.to_string())
+                    ]))
+            )?;
+
+        Ok(())
     }
 
 }

@@ -1,5 +1,6 @@
 export * from '@nms/shared';
-import { apiRequest } from '@nms/shared';
+import { apiRequest, type User } from '@nms/shared';
+import type { DeleteUserPayload, NewUserPayload, NotificationItem } from '../types/users';
 import type {
     DashboardMetrics,
     PoolStatus,
@@ -762,5 +763,132 @@ export async function enableHotspot(payload: HotspotPayload): Promise<void> {
             psk: payload.psk ?? null,
             iface: payload.iface ?? null
         })
+    });
+}
+
+// --- Users & Account Management Methods ---
+
+export interface AllUsersResult {
+    users: User[];
+    hasManagePermission: boolean;
+}
+
+export async function fetchAllUsers(): Promise<AllUsersResult> {
+    const res = await apiRequest<any[]>('/users/get/all');
+    if (!Array.isArray(res) || res.length === 0) {
+        return { users: [], hasManagePermission: true };
+    }
+    if (typeof res[0] === 'string') {
+        return {
+            hasManagePermission: false,
+            users: res.map((uname: string) => ({
+                username: String(uname),
+                visible_name: null,
+                permissions: [],
+                quota: null,
+                sudo: false,
+                admin: false,
+                notifications: 0
+            }))
+        };
+    }
+    return {
+        hasManagePermission: true,
+        users: res as User[]
+    };
+}
+
+export async function fetchUnassociatedSystemUsers(): Promise<string[]> {
+    try {
+        const res = await apiRequest<string[]>('/users/get/sys');
+        return Array.isArray(res) ? res : [];
+    } catch {
+        return [];
+    }
+}
+
+export async function fetchUserNotifications(): Promise<NotificationItem[]> {
+    const res = await apiRequest<NotificationItem[]>('/users/get/notifications');
+    return Array.isArray(res) ? res : [];
+}
+
+export async function fetchUserNotificationById(id: string): Promise<NotificationItem | null> {
+    const res = await apiRequest<NotificationItem | null>(`/users/get/notifications/${encodeURIComponent(id)}`);
+    return res ?? null;
+}
+
+export async function deleteUserNotificationById(id: string): Promise<void> {
+    await apiRequest(`/users/get/notifications/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+    });
+}
+
+export async function setUserFullname(username: string, fullname: string): Promise<void> {
+    await apiRequest('/users/set/fullname', {
+        method: 'POST',
+        body: JSON.stringify({ username, fullname })
+    });
+}
+
+export async function setUserUsername(oldUsername: string, newUsername: string): Promise<void> {
+    await apiRequest('/users/set/username', {
+        method: 'POST',
+        body: JSON.stringify({ old_username: oldUsername, new_username: newUsername })
+    });
+}
+
+export async function assignSystemUser(oldUsername: string, newUsername: string): Promise<void> {
+    await apiRequest('/users/set/sys-user', {
+        method: 'POST',
+        body: JSON.stringify({ old_username: oldUsername, new_username: newUsername })
+    });
+}
+
+export async function setUserUid(username: string, uid: number): Promise<void> {
+    await apiRequest('/users/set/uid', {
+        method: 'POST',
+        body: JSON.stringify({ username, uid })
+    });
+}
+
+export async function setUserSudo(username: string, sudo: boolean): Promise<void> {
+    await apiRequest('/users/set/sudo', {
+        method: 'POST',
+        body: JSON.stringify({ username, sudo })
+    });
+}
+
+export async function setUserQuota(username: string, quota: string): Promise<void> {
+    await apiRequest('/users/set/quota', {
+        method: 'POST',
+        body: JSON.stringify({ username, quota })
+    });
+}
+
+export async function setUserPermissions(username: string, permissions: string[]): Promise<void> {
+    await apiRequest('/users/set/permissions', {
+        method: 'POST',
+        body: JSON.stringify({ username, permissions })
+    });
+}
+
+export async function createUser(payload: NewUserPayload): Promise<void> {
+    await apiRequest('/users/new', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+    });
+}
+
+export async function deleteUser(payload: DeleteUserPayload): Promise<void> {
+    await apiRequest('/users/delete', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+    });
+}
+
+export async function changeAccessServicePassword(service: string, username: string, password: string): Promise<void> {
+    await apiRequest(`/users/service/${encodeURIComponent(service)}`, {
+        method: 'POST',
+        body: JSON.stringify({ username, password })
     });
 }
